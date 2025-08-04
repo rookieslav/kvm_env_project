@@ -1,17 +1,17 @@
-# - name: Install packages and dependencies (Debian)
-#   apt:
-#     name:
-#       - qemu-kvm
-#       - libvirt-daemon-system
-#       - libvirt-clients
-#       - virtinst
-#       - openvswitch-switch
-#       - dnsmasq
-#       - bridge-utils
-#       - iptables
-#     state: present
-#     update_cache: yes
-#   when: ansible_os_family == "Debian"
+- name: Install packages and dependencies (Debian)
+  apt:
+    name:
+      - qemu-kvm
+      - libvirt-daemon-system
+      - libvirt-clients
+      - virtinst
+      - openvswitch-switch
+      - dnsmasq
+      - bridge-utils
+      - iptables
+    state: present
+    update_cache: yes
+  when: ansible_os_family == "Debian"
 
 - name: Install KVM and dependencies (RedHat)
   dnf:

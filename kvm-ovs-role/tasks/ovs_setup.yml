@@ -1,0 +1,79 @@
+- name: Create OVS bridge
+  openvswitch.openvswitch.openvswitch_bridge:
+    bridge: "{{ ovs_bridge_name | default('ovsbr0') }}"
+    state: present
+  when: ovs_use | bool
+  tags: ovs
+
+- name: Configure OVS network based on mode
+  block:
+    - name: Setup NAT mode
+      block:
+        - name: Add internal port for NAT
+          openvswitch.openvswitch.openvswitch_port:
+            bridge: "{{ ovs_bridge_name }}"
+            port: "{{ ovs_nat_port | default('ovs-int0') }}"
+            state: present
+
+        - name: Enable IP forwarding
+          sysctl:
+            name: net.ipv4.ip_forward
+            value: 1
+            state: present
+            reload: yes
+
+        - name: Configure NAT iptables rules
+          iptables:
+            table: nat
+            chain: POSTROUTING
+            out_interface: "{{ nic_name }}"
+            jump: MASQUERADE
+            comment: "OVS NAT for {{ ovs_bridge_name }}"
+            state: present
+
+        - name: Allow DNS traffic for VMs
+          iptables:
+            chain: FORWARD
+            destination_port: 5353
+            jump: ACCEPT
+            protocol: udp
+            comment: "Allow DNS for VMs in {{ ovs_bridge_name }}"
+
+        - name: Create Libvirt NAT network
+          community.libvirt.virt_net:
+            name: "ovs-nat"
+            state: present
+            xml: |
+              <network>
+                <name>ovs-nat</name>
+                <forward mode='nat'/>
+                <bridge name='{{ ovs_bridge_name }}' />
+                <virtualport type='openvswitch'/>
+                <ip address='{{ ovs_nat_ip_config.gateway }}' netmask='{{ ovs_nat_ip_config.netmask }}'>
+                  <dhcp>
+                    <range start='{{ ovs_nat_ip_config.dhcp_start }}' end='{{ ovs_nat_ip_config.dhcp_end }}'/>
+                  </dhcp>
+                </ip>
+              </network>
+          
+      when: network_mode == 'nat'
+
+    - name: Setup Bridge mode
+      block:
+        - name: Add physical interface to OVS bridge
+          openvswitch.openvswitch.openvswitch_port:
+            bridge: "{{ ovs_bridge_name }}"
+            port: "{{ nic_name }}"
+            state: present
+
+        - name: Create Libvirt Bridge network
+          community.libvirt.virt_net:
+            name: "ovs-bridge"
+            bridge: "{{ ovs_bridge_name }}"
+            mode: bridge
+            autostart: yes
+            virtualport_type: openvswitch
+          
+      when: network_mode == 'bridge'
+  when: ovs_use | bool
+  tags: ovs

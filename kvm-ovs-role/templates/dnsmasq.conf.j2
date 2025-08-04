@@ -1,0 +1,30 @@
+# Basic dnsmasq configuration for KVM networking
+port=5353
+domain-needed
+bogus-priv
+strict-order
+
+# DNS servers
+server={{ dns_servers[0] }}
+server={{ dns_servers[1] }}
+
+# Listen only on specific interfaces
+bind-interfaces
+
+{# OVS NAT DHCP settings #}
+{% if network_mode == 'nat' and ovs_use %}
+interface={{ ovs_bridge_name }}
+listen-address={{ ovs_nat_ip_config.gateway }}
+dhcp-range={{ ovs_nat_ip_config.dhcp_start }},{{ ovs_nat_ip_config.dhcp_end }},{{ ovs_nat_ip_config.netmask }},24h
+dhcp-option=option:router,{{ ovs_nat_ip_config.gateway }}
+dhcp-option=option:dns-server,{{ dns_servers | join(',') }}
+{% endif %}
+
+{# Linux Bridge NAT settings #}
+{% if network_mode == 'nat' and not ovs_use %}
+interface={{ linux_bridge_name | default('br0') }}
+listen-address=192.168.122.1
+dhcp-range=192.168.122.2,192.168.122.254,255.255.255.0,24h
+dhcp-option=option:router,192.168.122.1
+dhcp-option=option:dns-server,{{ dns_servers | join(',') }}
+{% endif %}

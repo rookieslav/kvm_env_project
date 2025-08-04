@@ -1,0 +1,16 @@
+ovs_use: true
+network_mode: nat
+libvirt_storage_path: /opt/vm_storage
+nic_name: eth0
+ovs_bridge_name: ovsbr0
+ovs_nat_port: ovs-int0
+dns_servers:
+  - 8.8.8.8
+  - 8.8.4.4
+dns_domain: localdomain
+ovs_nat_ip_config:
+  cidr: 192.168.100.0/24
+  netmask: 255.255.255.0
+  gateway: 192.168.100.1
+  dhcp_start: 192.168.100.100
+  dhcp_end: 192.168.100.200

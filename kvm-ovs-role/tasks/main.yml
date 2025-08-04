@@ -1,0 +1,4 @@
+- import_tasks: install.yml
+- import_tasks: ovs_setup.yml
+- import_tasks: non_ovs_setup.yml
+- import_tasks: dnsmasq.yml 

@@ -1,0 +1,40 @@
+- name: Configure non-OVS network
+  block:
+    - name: Setup NAT mode (using default libvirt network)
+      community.libvirt.virt_net:
+        name: default
+        state: active
+        autostart: yes
+      when: network_mode == 'nat'
+
+    - name: Allow DNS traffic for VMs 
+      iptables:
+        chain: FORWARD
+        destination_port: 5353
+        jump: ACCEPT
+        protocol: udp
+        comment: "Allow DNS for VMs in default network"
+
+    - name: Setup Bridge mode (using Linux bridge)
+      block:
+        - name: Create Linux bridge
+          community.general.nmcli:
+            name: "{{ linux_bridge_name | default('br0') }}"
+            state: present
+
+        - name: Add interface to bridge
+          community.general.nmcli:
+            name: "{{ linux_bridge_name }}"
+            port: "{{ nic_name }}"
+            state: present
+
+        - name: Create Libvirt bridge network
+          community.libvirt.virt_net:
+            name: "linux-bridge"
+            bridge: "{{ linux_bridge_name }}"
+            mode: bridge
+            autostart: yes
+          
+      when: network_mode == 'bridge'
+  when: not ovs_use | bool
+  tags: network

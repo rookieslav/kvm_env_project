@@ -1,0 +1,147 @@
+# - name: Install packages and dependencies (Debian)
+#   apt:
+#     name:
+#       - qemu-kvm
+#       - libvirt-daemon-system
+#       - libvirt-clients
+#       - virtinst
+#       - openvswitch-switch
+#       - dnsmasq
+#       - bridge-utils
+#       - iptables
+#     state: present
+#     update_cache: yes
+#   when: ansible_os_family == "Debian"
+
+- name: Install KVM and dependencies (RedHat)
+  dnf:
+    name:
+      - "@virt"
+      - virt-install
+      - libvirt
+      - virt-manager
+      - openvswitch
+      - dnsmasq
+      - bridge-utils
+    state: present
+  when: ansible_os_family == "RedHat"
+
+- name: Install packages and dependencies (Arch)
+  pacman:
+    name:
+      - qemu
+      - libvirt
+      - virt-manager
+      - virt-install
+      - openvswitch
+      - dnsmasq
+      - bridge-utils
+    state: present
+    update_cache: yes
+  when: ansible_os_family == "Archlinux"
+
+- name: Wait for libvirt group to be created
+  pause:
+    seconds: 5
+
+- name: Ensure libvirt group exists
+  group:
+    name: libvirt
+    state: present
+  when: ansible_os_family == "Debian"
+  
+- name: Add user to the libvirt group
+  user:
+    name: "{{ lookup('env','USER') }}"
+    groups: libvirt
+    append: yes
+
+- name: Enable and start libvirt service
+  service:
+    name: libvirtd
+    enabled: yes
+    state: started
+
+- name: Enable and start Open vSwitch (Debian)
+  service:
+    name: openvswitch-switch
+    enabled: yes
+    state: started
+  when: ansible_os_family == "Debian" and ovs_use | bool
+
+- name: Enable and start Open vSwitch (RedHat)
+  service:
+    name: openvswitch
+    enabled: yes
+    state: started
+  when: ansible_os_family == "RedHat" and ovs_use | bool
+
+- name: Enable and start Open vSwitch services (Arch)
+  service:
+    name: "{{ item }}"
+    enabled: yes
+    state: started
+  loop:
+    - ovsdb-server
+    - ovs-vswitchd
+  when: ansible_os_family == "Archlinux" and ovs_use | bool
+
+- name: Configure systemd-resolved for dnsmasq
+  block:
+    - name: Stop and disable systemd-resolved
+      systemd:
+        name: systemd-resolved
+        state: stopped
+        enabled: false
+      
+    - name: Configure resolved.conf
+      lineinfile:
+        path: /etc/systemd/resolved.conf
+        line: "DNSStubListener=no"
+        insertafter: EOF
+        create: yes
+  when: ansible_os_family == "Debian"
+
+- name: Enable and start dnsmasq
+  service:
+    name: dnsmasq
+    enabled: yes
+    state: started
+
+- name: Ensure storage path exists
+  ansible.builtin.file:
+    path: "{{ vm_storage_path }}"
+    state: directory
+    mode: '0755'
+  become: true
+
+- name: Define and start libvirt storage pool
+  community.libvirt.virt_pool:
+    name: default
+    state: present    
+    xml: |
+      <pool type='dir'>
+        <name>default</name>
+        <target>
+          <path>{{ vm_storage_path }}</path>
+        </target>
+      </pool>
+
+- name: Start libvirt storage pool
+  community.libvirt.virt_pool:
+    name: default
+    state: active    
+
+- name: Allow memory overcommit
+  ansible.builtin.sysctl:
+    name: vm.overcommit_memory
+    value: '1'
+    state: present
+    reload: yes
+
+- name: Set overcommit_ratio
+  ansible.builtin.sysctl:
+    name: vm.overcommit_ratio
+    value: '200'
+    state: present
+    reload: yes

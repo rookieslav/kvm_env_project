@@ -1,0 +1,48 @@
+---
+- name: Setup KVM virtualization with OVS and networking
+  hosts: localhost   
+  gather_facts: true
+  become: true
+  collections:
+  - community.general
+  - openvswitch.openvswitch
+  - community.libvirt
+  - community.network
+  - ansible.builtin
+  - ansible.posix
+  vars:
+    ovs_use: true             
+    network_mode: nat         
+    nic_name: wlx3460f93576dd            
+    
+    ovs_bridge_name: ovsbr0
+    ovs_nat_port: ovs-int0
+    ovs_nat_ip_config:
+      cidr: 192.168.100.0/24
+      netmask: 255.255.255.0
+      gateway: 192.168.100.1
+      dhcp_start: 192.168.100.100
+      dhcp_end: 192.168.100.200
+      
+    dns_servers:
+      - 8.8.8.8
+      - 1.1.1.1
+    dns_domain: local
+
+    vm_storage_path: /var/lib/libvirt/images
+
+  tasks:
+    - name: Include KVM/OVS role
+      include_role:
+        name: kvm-ovs-role  
+
+  handlers:
+    - name: restart dnsmasq
+      service:
+        name: dnsmasq
+        state: restarted
+        
+    - name: restart libvirtd
+      service:
+        name: libvirtd
+        state: restarted
